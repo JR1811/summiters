@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:item/handheld",
+  "textures": {
+    "layer0": "summiters:item/diamond_climbing_pickaxe"
+  }
+}
