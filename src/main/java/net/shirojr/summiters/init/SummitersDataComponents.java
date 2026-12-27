@@ -18,6 +18,8 @@ public interface SummitersDataComponents {
 
     DataComponentType<Integer> USAGE_TICKS = register("usage_ticks", builder -> builder
             .persistent(ExtraCodecs.NON_NEGATIVE_INT).networkSynchronized(ByteBufCodecs.VAR_INT).build());
+    DataComponentType<Integer> PUNISHMENT_TICKS = register("punishment_ticks", builder -> builder
+            .persistent(ExtraCodecs.NON_NEGATIVE_INT).networkSynchronized(ByteBufCodecs.VAR_INT).build());
     DataComponentType<Integer> MAX_USAGE_TICKS = register("max_usage_ticks", builder -> builder
             .persistent(ExtraCodecs.NON_NEGATIVE_INT).networkSynchronized(ByteBufCodecs.VAR_INT).build());
     DataComponentType<Double> MAX_RADIUS = register("max_radius", builder -> builder
