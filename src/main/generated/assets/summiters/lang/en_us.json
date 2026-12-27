@@ -1,4 +1,6 @@
 {
+  "enchantment.summiters.alpinist": "Alpinist",
+  "enchantment.summiters.soaring": "Soaring",
   "error.summiters.on_cooldown": "§cOn cooldown§r",
   "item.summiters.copper_climbing_pickaxe": "Copper Climbing Pickaxe",
   "item.summiters.diamond_climbing_pickaxe": "Diamond Climbing Pickaxe",
@@ -7,5 +9,8 @@
   "item.summiters.netherite_climbing_pickaxe": "Netherite Climbing Pickaxe",
   "item.summiters.stone_climbing_pickaxe": "Stone Climbing Pickaxe",
   "tag.block.summiters.allows_climbing": "Allows Climbing",
+  "tag.enchantment.summiters.exclude_alpinist": "Exclude Alpinist",
+  "tag.enchantment.summiters.exclude_soaring": "Exclude Soaring",
+  "tag.enchantment.summiters.for_climbing_pickaxe": "For Climbing Pickaxe",
   "tag.item.summiters.climbing_pickaxes": "Climbing Pickaxes"
 }

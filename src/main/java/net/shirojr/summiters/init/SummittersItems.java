@@ -21,7 +21,7 @@ public interface SummittersItems {
 
 
     ResourceKeyHolder<Item, ClimbingPickaxeItem> STONE_CLIMBING_PICKAXE = registerClimbingPickaxe("stone_climbing_pickaxe", ClimbingPickaxeItem::new,
-            new Item.Properties().pickaxe(ToolMaterial.COPPER, 1.0F, -2.8F)
+            new Item.Properties().pickaxe(ToolMaterial.STONE, 1.0F, -2.8F)
                     .component(SummitersDataComponents.MAX_USAGE_TICKS, 60)
                     .component(SummitersDataComponents.USAGE_TICKS, 0)
                     .component(SummitersDataComponents.PUNISHMENT_TICKS, 5)

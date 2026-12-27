@@ -1,19 +1,30 @@
 package net.shirojr.summiters.item;
 
-import net.fabricmc.fabric.api.networking.v1.PlayerLookup;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
+import net.minecraft.core.Vec3i;
+import net.minecraft.core.component.DataComponentMap;
+import net.minecraft.core.component.DataComponentType;
+import net.minecraft.core.particles.BlockParticleOption;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.Mth;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.context.UseOnContext;
+import net.minecraft.world.item.enchantment.effects.EnchantmentValueEffect;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.sounds.BlockSoundSet;
@@ -24,10 +35,14 @@ import net.minecraft.world.phys.Vec3;
 import net.shirojr.summiters.init.SummitersDataComponents;
 import net.shirojr.summiters.init.SummitersSounds;
 import net.shirojr.summiters.init.SummitersTags;
+import net.shirojr.summiters.util.PlayerLookupUtil;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Math;
 
+import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Consumer;
 
 public class ClimbingPickaxeItem extends Item {
     public ClimbingPickaxeItem(Properties properties) {
@@ -41,6 +56,7 @@ public class ClimbingPickaxeItem extends Item {
     }
 
     public static void setHookPos(ItemStack stack, @Nullable Vec3 hookPos) {
+        if (getHookPos(stack).orElse(null) == hookPos) return;
         if (hookPos == null) {
             stack.remove(SummitersDataComponents.POS);
             return;
@@ -49,10 +65,10 @@ public class ClimbingPickaxeItem extends Item {
     }
 
     public static Optional<Vec3> getValidHookPos(Level level, LivingEntity user, ItemStack stack) {
-        BlockHitResult hitResult = clip(level, user, getModifiedMaxHookDistance(stack) + 0.01);
+        BlockHitResult hitResult = clip(level, user, getModifiedMaxHookDistance(stack, user.getRandom()) + 0.01);
         if (hitResult.getType() != HitResult.Type.BLOCK) return Optional.empty();
         Vec3 hitPos = hitResult.getLocation();
-        BlockState blockState = level.getBlockState(BlockPos.containing(hitPos));
+        BlockState blockState = level.getBlockState(hitResult.getBlockPos());
         if (!blockState.is(SummitersTags.BlockTags.ALLOWS_CLIMBING)) return Optional.empty();
         return Optional.of(hitPos);
     }
@@ -66,6 +82,7 @@ public class ClimbingPickaxeItem extends Item {
     }
 
     public static void setUsageTicks(ItemStack stack, int ticks) {
+        if (ticks == getUsageTicks(stack)) return;
         if (ticks < 0) {
             stack.remove(SummitersDataComponents.USAGE_TICKS);
             return;
@@ -86,9 +103,9 @@ public class ClimbingPickaxeItem extends Item {
         return stack.getOrDefault(SummitersDataComponents.MAX_RADIUS, -1.0);
     }
 
-    public static double getModifiedMaxHookDistance(ItemStack stack) {
+    public static double getModifiedMaxHookDistance(ItemStack stack, RandomSource random) {
         double maxHookDistance = getMaxHookDistance(stack);
-        //TODO: enchantments
+        if (getAlpinistLaunchVelocity(stack, random) > 0) maxHookDistance += 0.5;
         return maxHookDistance;
     }
 
@@ -97,16 +114,28 @@ public class ClimbingPickaxeItem extends Item {
     }
 
     public static void setHookDistance(ItemStack stack, double distance) {
-        double maxDistance = getModifiedMaxHookDistance(stack);
-        if (distance <= 0 || maxDistance <= 0) {
+        if (getHookDistance(stack) == distance) return;
+        if (distance <= 0) {
             stack.remove(SummitersDataComponents.RADIUS);
             return;
         }
-        stack.set(SummitersDataComponents.RADIUS, Math.min(distance, maxDistance));
+        stack.set(SummitersDataComponents.RADIUS, distance);
     }
 
+    @SuppressWarnings("unused")
     public static int getItemDamagePerUse(ItemStack stack) {
         return 1;
+    }
+
+    public static boolean hasClimbNbtData(ItemStack stack) {
+        return stack.has(SummitersDataComponents.POS) || stack.has(SummitersDataComponents.USAGE_TICKS) || stack.has(SummitersDataComponents.RADIUS);
+    }
+
+    public static void clearClimbData(ItemStack stack) {
+        if (!hasClimbNbtData(stack)) return;
+        setUsageTicks(stack, 0);
+        setHookDistance(stack, 0);
+        setHookPos(stack, null);
     }
     // endregion
 
@@ -123,14 +152,23 @@ public class ClimbingPickaxeItem extends Item {
         return level.clip(clipContext);
     }
 
-    public static int getAlpinistEnchantmentLevel(ItemStack stack) {
-        //TODO: add enchantments
-        return 0;
+    private static float getEffectiveEnchantmentValue(ItemStack stack, DataComponentType<EnchantmentValueEffect> type, RandomSource random) {
+        float value = 0;
+        for (var entry : stack.getEnchantments().entrySet()) {
+            EnchantmentValueEffect effect = entry.getKey().value().effects().get(type);
+            if (effect != null) {
+                value = effect.process(entry.getIntValue(), random, value);
+            }
+        }
+        return value;
     }
 
-    public static double getNormalizedSoaringEnchantmentLevel(ItemStack stack) {
-        //TODO: add enchantments
-        return 0;
+    private static float getAlpinistLaunchVelocity(ItemStack stack, RandomSource random) {
+        return getEffectiveEnchantmentValue(stack, SummitersDataComponents.ALPINE, random);
+    }
+
+    public static double getNormalizedSoaringStrength(ItemStack stack, RandomSource random) {
+        return Math.clamp(getEffectiveEnchantmentValue(stack, SummitersDataComponents.SOAR, random), 0f, 1f);
     }
 
     public static void playBlockBreakSound(ServerLevel level, BlockPos pos, float volume, float pitch) {
@@ -142,35 +180,92 @@ public class ClimbingPickaxeItem extends Item {
                 level.playSound(null, pos, soundEventHolder, SoundSource.BLOCKS, volume, pitch)
         );
     }
+
+    private static void applyMovement(LivingEntity entity, Consumer<LivingEntity> velocityChanger, boolean resetFall) {
+        if (entity.level().isClientSide()) return;
+        velocityChanger.accept(entity);
+        entity.needsSync = true;
+        if (resetFall) {
+            entity.resetFallDistance();
+        }
+        ClientboundSetEntityMotionPacket packet = new ClientboundSetEntityMotionPacket(entity);
+        PlayerLookupUtil.trackingAndSelf(entity).forEach(target -> target.connection.send(packet));
+    }
+
+    private void unhook(ItemStack stack, Level level, LivingEntity user, int remainingTime) {
+        double maxDistance = getModifiedMaxHookDistance(stack, user.getRandom());
+        BlockHitResult hitResult = clip(level, user, maxDistance);
+        if (level instanceof ServerLevel serverLevel) {
+            double scaledDamping = Math.lerp(0.3, 1, getNormalizedSoaringStrength(stack, user.getRandom()));
+            if (user instanceof ServerPlayer player) {
+                float alpinistLaunchVelocity = getAlpinistLaunchVelocity(stack, user.getRandom());
+                if (alpinistLaunchVelocity > 0) {
+                    player.fallDistance = 0;
+                    if (!player.isSteppingCarefully()) {
+                        applyMovement(player, entity -> entity.setDeltaMovement(0, alpinistLaunchVelocity, 0), false);
+                    }
+                } else {
+                    applyMovement(user, entity -> entity.setDeltaMovement(user.getDeltaMovement().scale(scaledDamping)), false);
+                }
+            }
+            if (getHookPos(stack).isPresent()) {
+                serverLevel.playSound(null, hitResult.getBlockPos(), SummitersSounds.METAL_RELEASE, SoundSource.BLOCKS, 1f, 1f);
+                playBlockBreakSound(serverLevel, hitResult.getBlockPos(), 1f, 1f);
+            }
+        }
+        setHookPos(stack, null);
+        setHookDistance(stack, -1);
+        setUsageTicks(stack, 0);
+
+        createParticles(level, hitResult);
+
+        user.stopUsingItem();
+        if (user instanceof Player player) {
+            int cooldown = 2;
+            if (remainingTime <= 1) {
+                cooldown = this.getUseDuration(stack, user) / 2;
+            } else if (remainingTime > this.getUseDuration(stack, user) - getEarlyReleasePunishmentTicks(stack)) {
+                cooldown = remainingTime / 4;
+            }
+            player.getCooldowns().addCooldown(stack, cooldown);
+        }
+        stack.hurtAndBreak(getItemDamagePerUse(stack), user, user.getUsedItemHand().asEquipmentSlot());
+    }
     // endregion
 
     // region logic
     @Override
-    public InteractionResult useOn(UseOnContext context) {
-        BlockState state = context.getClickedBlockState();
+    public InteractionResult use(Level level, Player player, InteractionHand hand) {
+        ItemStack stack = player.getItemInHand(hand);
+        BlockHitResult hitResult = clip(level, player, getModifiedMaxHookDistance(stack, player.getRandom()));
+        if (player.isPassenger()) {
+            return super.use(level, player, hand);
+        }
+        if (hitResult.getType() != HitResult.Type.BLOCK) return super.use(level, player, hand);
+        BlockState state = level.getBlockState(hitResult.getBlockPos());
         if (!state.is(SummitersTags.BlockTags.ALLOWS_CLIMBING)) {
-            return super.useOn(context);
+            return super.use(level, player, hand);
         }
-        ItemStack stack = context.getItemInHand();
+        if (getNormalizedSoaringStrength(stack, level.getRandom()) <= 0 && player.isFallFlying()) {
+            return super.use(level, player, hand);
+        }
         if (!stack.has(SummitersDataComponents.USAGE_TICKS)) {
-            return super.useOn(context);
+            return super.use(level, player, hand);
         }
-        Player player = context.getPlayer();
-        if (getUsageTicks(stack) <= 0 || player == null) {
-            if (player != null) {
-                player.sendOverlayMessage(Component.translatable("error.summiters.on_cooldown"));
-            }
-            return super.useOn(context);
+        if (getUsageTicks(stack) > 0) {
+            player.sendOverlayMessage(Component.translatable("error.summiters.on_cooldown"));
+            return super.use(level, player, hand);
         }
-        Level level = context.getLevel();
         Optional<Vec3> validHookPos = getValidHookPos(level, player, stack);
-        if (validHookPos.isEmpty()) return super.useOn(context);
+        if (validHookPos.isEmpty()) return super.use(level, player, hand);
 
         setHookPos(stack, validHookPos.get());
         setHookDistance(stack, validHookPos.get().distanceTo(player.getEyePosition()));
-        //TODO: particles
+
+        createParticles(level, hitResult);
 
         if (player instanceof ServerPlayer serverPlayer) {
+            serverPlayer.startUsingItem(hand);
             Optional<Holder<BlockSoundSet>> blockSoundSetHolder = state.getSoundsAsHolder(level);
             BlockSoundSet blockSoundSet = blockSoundSetHolder.map(Holder::value).orElse(BlockSoundSet.EMPTY);
             Optional<Holder<SoundEvent>> soundHolder = blockSoundSet.breakSound();
@@ -184,13 +279,9 @@ public class ClimbingPickaxeItem extends Item {
                     )
             );
 
-            serverPlayer.syncVelocity = true;
-            serverPlayer.fallDistance = 0;
-            for (ServerPlayer target : PlayerLookup.tracking(serverPlayer)) {
-                //TODO: send movement update packet?
-            }
+            applyMovement(player, entity -> entity.setDeltaMovement(0, 0, 0), false);
         }
-        return super.useOn(context);
+        return super.use(level, player, hand);
     }
 
     @Override
@@ -198,7 +289,7 @@ public class ClimbingPickaxeItem extends Item {
         super.onUseTick(level, livingEntity, itemStack, ticksRemaining);
         Optional<Vec3> optHookPos = getHookPos(itemStack);
         double hookDistance = getHookDistance(itemStack);
-        double maxHookDistance = getModifiedMaxHookDistance(itemStack);
+        double maxHookDistance = getModifiedMaxHookDistance(itemStack, livingEntity.getRandom());
 
         if (optHookPos.isEmpty() || hookDistance <= 0 || maxHookDistance <= 0) {
             livingEntity.stopUsingItem();
@@ -215,72 +306,117 @@ public class ClimbingPickaxeItem extends Item {
 
         boolean outOfRange = newEyePos.distanceToSqr(hookPos) > maxHookDistance * maxHookDistance;
         if (outOfRange) {
-            livingEntity.stopUsingItem();
+            livingEntity.releaseUsingItem();
             return;
         }
-        if (isHookObstructed(level, livingEntity, hookPos, newEyePos) && getAlpinistEnchantmentLevel(itemStack) <= 0) {
-            livingEntity.stopUsingItem();
+        if (isHookObstructed(level, livingEntity, hookPos, newEyePos) && getAlpinistLaunchVelocity(itemStack, livingEntity.getRandom()) <= 0) {
+            livingEntity.releaseUsingItem();
             return;
         }
 
-        if (livingEntity instanceof ServerPlayer serverPlayer) {
+        if (level instanceof ServerLevel) {
             setUsageTicks(itemStack, this.getUseDuration(itemStack, livingEntity) - ticksRemaining);
-            if (getAlpinistEnchantmentLevel(itemStack) <= 0) {
-                serverPlayer.setDeltaMovement(velocity); //FIXME: is this velocity change?
-                for (ServerPlayer target : PlayerLookup.tracking(serverPlayer)) {
-                    //TODO: sync velocity changes
-                    //target.connection.send();
-                }
+            if (getAlpinistLaunchVelocity(itemStack, livingEntity.getRandom()) <= 0) {
+                applyMovement(livingEntity, entity -> entity.setDeltaMovement(velocity), true);
             }
         }
     }
 
     @Override
-    public boolean releaseUsing(ItemStack itemStack, Level level, LivingEntity entity, int remainingTime) {
-        double maxDistance = getModifiedMaxHookDistance(itemStack);
-        BlockHitResult hitResult = clip(level, entity, maxDistance);
-        if (level instanceof ServerLevel serverLevel) {
-            getHookPos(itemStack).ifPresent(pos -> {
-                serverLevel.playSound(null, pos.x, pos.y, pos.z, SummitersSounds.METAL_RELEASE, SoundSource.BLOCKS, 1f, 1f);
-                playBlockBreakSound(serverLevel, hitResult.getBlockPos(), 1f, 1f);
-            });
+    public void inventoryTick(ItemStack itemStack, ServerLevel level, Entity owner, @org.jspecify.annotations.Nullable EquipmentSlot slot) {
+        super.inventoryTick(itemStack, level, owner, slot);
+        if (slot == null) {
+            clearClimbData(itemStack);
         }
-        setHookPos(itemStack, null);
-        setHookDistance(itemStack, -1);
-        setUsageTicks(itemStack, -1);
-        itemStack.hurtAndBreak(getItemDamagePerUse(itemStack), entity, entity.getUsedItemHand().asEquipmentSlot());
+    }
 
-        //TODO: particles
+    @Override
+    public ItemStack finishUsingItem(ItemStack itemStack, Level level, LivingEntity entity) {
+        unhook(itemStack, level, entity, 0);
+        return super.finishUsingItem(itemStack, level, entity);
+    }
 
-        if (level instanceof ServerLevel) {
-            double scaledDamping = Math.lerp(getNormalizedSoaringEnchantmentLevel(itemStack), 0.3, 1);
-            //TODO: velocity syncing
+    @Override
+    public boolean releaseUsing(ItemStack itemStack, Level level, LivingEntity user, int remainingTime) {
+        unhook(itemStack, level, user, remainingTime);
+        return super.releaseUsing(itemStack, level, user, remainingTime);
+    }
 
-            // handleVelocityModification(user, entity -> entity.setVelocity(user.getVelocity().multiply(scaledDamping)), false);
-        }
+    @Override
+    public boolean isBarVisible(ItemStack stack) {
+        return getUsageTicks(stack) > 0;
+    }
 
-        int alpinistLevel = getAlpinistEnchantmentLevel(itemStack);
-        if (alpinistLevel > 0 && entity instanceof ServerPlayer player) {
-            player.fallDistance = 0;
-            if (!player.isSteppingCarefully()) {
-                //TODO: velocity syncing
-
-                // handleVelocityModification(player, entity -> entity.addVelocity(0, 0.4 + alpinistLevel * 0.1, 0), false);
+    @Override
+    public boolean allowComponentsUpdateAnimation(Player player, InteractionHand hand, ItemStack oldStack, ItemStack newStack) {
+        List<DataComponentType<?>> ignored = List.of(SummitersDataComponents.POS, SummitersDataComponents.RADIUS, SummitersDataComponents.USAGE_TICKS);
+        DataComponentMap oldComponents = oldStack.getComponents();
+        DataComponentMap newComponents = newStack.getComponents();
+        for (DataComponentType<?> entry : oldComponents.keySet()) {
+            if (ignored.contains(entry)) continue;
+            if (!Objects.equals(oldComponents.get(entry), newComponents.get(entry))) {
+                return true;
             }
         }
 
-        //TODO: entity.clearActiveItem();
-        if (entity instanceof Player player) {
-            int cooldown = 2;
-            if (remainingTime <= 1) {
-                cooldown = this.getUseDuration(itemStack, entity) / 2;
-            } else if (remainingTime > this.getUseDuration(itemStack, entity) - getEarlyReleasePunishmentTicks(itemStack)) {
-                cooldown = remainingTime / 4;
+        for (DataComponentType<?> entry : newComponents.keySet()) {
+            if (ignored.contains(entry)) continue;
+            if (!Objects.equals(oldComponents.get(entry), newComponents.get(entry))) {
+                return true;
             }
-            player.getCooldowns().addCooldown(itemStack, cooldown);
         }
+        return false;
+    }
 
-        return super.releaseUsing(itemStack, level, entity, remainingTime);
+    @Override
+    public int getBarColor(ItemStack stack) {
+        int hookedDuration = getUsageTicks(stack);
+        if (hookedDuration <= 0) {
+            return super.getBarColor(stack);
+        }
+        float hue = hookedDuration < getEarlyReleasePunishmentTicks(stack) ? 0 : 0.3f;
+        return Mth.hsvToRgb(hue, 1f, 1f);
+    }
+
+    @Override
+    public int getBarWidth(ItemStack stack) {
+        int maxUseTime = getMaxUsageTicks(stack);
+        int hookedDuration = getUsageTicks(stack);
+        if (hookedDuration <= 0) {
+            return super.getBarWidth(stack);
+        }
+        float normalized = Math.clamp(((float) hookedDuration) / maxUseTime, 0f, 1f);
+        return Math.round(normalized * 13);
+    }
+
+    @Override
+    public float getDestroySpeed(ItemStack itemStack, BlockState state) {
+        float original = super.getDestroySpeed(itemStack, state);
+        return original <= 1f ? original : original * 0.5f;
+    }
+
+    @Override
+    public boolean useOnRelease(ItemStack itemStack) {
+        return true;
+    }
+
+    private static void createParticles(Level level, @Nullable BlockHitResult hitResult) {
+        if (hitResult == null || !level.isClientSide() || hitResult.getType() != HitResult.Type.BLOCK) return;
+        RandomSource random = level.getRandom();
+        BlockState state = level.getBlockState(hitResult.getBlockPos());
+        Vec3 spawnPos = hitResult.getLocation();
+        Direction direction = hitResult.getDirection();
+        Vec3i directionVec = direction.getUnitVec3i();
+        double sprayDirectionMultiplier = 0.5;
+        for (int i = 0; i < random.nextInt(40) + 20; i++) {
+            level.addParticle(
+                    new BlockParticleOption(ParticleTypes.BLOCK, state),
+                    spawnPos.x, spawnPos.y, spawnPos.z,
+                    directionVec.getX() * sprayDirectionMultiplier,
+                    directionVec.getY() * sprayDirectionMultiplier,
+                    directionVec.getZ() * sprayDirectionMultiplier
+            );
+        }
     }
     // endregion
 }

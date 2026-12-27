@@ -18,6 +18,7 @@ public class SummitersCommon implements ModInitializer {
 		SummitersTags.initialize();
 		SummitersEvents.registerCommon();
 		SummitersSounds.initialize();
+		SummitersEnchantments.initialize();
 
 		LOGGER.info("Are we there yet?");
 	}

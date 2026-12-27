@@ -4,7 +4,9 @@ import net.fabricmc.fabric.api.datagen.v1.FabricPackOutput;
 import net.fabricmc.fabric.api.datagen.v1.provider.FabricLanguageProvider;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.resources.Identifier;
+import net.minecraft.util.Util;
 import net.shirojr.summiters.SummitersCommon;
+import net.shirojr.summiters.init.SummitersEnchantments;
 import net.shirojr.summiters.init.SummitersTags;
 import net.shirojr.summiters.init.SummittersItems;
 
@@ -21,6 +23,7 @@ public class SummitersLanguageProvider extends FabricLanguageProvider {
     public void generateTranslations(HolderLookup.Provider registryLookup, TranslationBuilder builder) {
         SummitersTags.ALL_TAGS.forEach(tagKey -> builder.add(tagKey, cleanString(tagKey.location())));
         SummittersItems.CLIMBING_PICKAXES.forEach(holder -> builder.add(holder.entry(), cleanString(holder.key().identifier())));
+        SummitersEnchantments.ALL.forEach(key -> builder.add(Util.makeDescriptionId("enchantment", key.identifier()), cleanString(key.identifier())));
 
         try {
             Path existingFilePath = packOutput.getModContainer().findPath("assets/%s/lang/en_us.existing.json".formatted(SummitersCommon.MOD_ID)).orElseThrow();

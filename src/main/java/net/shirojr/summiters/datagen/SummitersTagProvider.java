@@ -5,8 +5,11 @@ import net.fabricmc.fabric.api.datagen.v1.FabricPackOutput;
 import net.fabricmc.fabric.api.datagen.v1.provider.FabricTagsProvider;
 import net.fabricmc.fabric.api.tag.convention.v2.ConventionalBlockTags;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.enchantment.Enchantment;
+import net.shirojr.summiters.init.SummitersEnchantments;
 import net.shirojr.summiters.init.SummitersTags;
 import net.shirojr.summiters.init.SummittersItems;
 import net.shirojr.summiters.util.ResourceKeyHolder;
@@ -17,6 +20,7 @@ public class SummitersTagProvider {
     public static void registerAll(FabricDataGenerator.Pack generator) {
         generator.addProvider(ItemTagProvider::new);
         generator.addProvider(BlockTagProvider::new);
+        generator.addProvider(EnchantmentTagProvider::new);
     }
 
     public static class ItemTagProvider extends FabricTagsProvider.ItemTagsProvider {
@@ -54,6 +58,23 @@ public class SummitersTagProvider {
                     .addOptionalTag(ConventionalBlockTags.CHAINS)
                     .addOptionalTag(ConventionalBlockTags.COBBLESTONES)
                     .addOptionalTag(ConventionalBlockTags.ORES);
+        }
+    }
+
+    public static class EnchantmentTagProvider extends FabricTagsProvider<Enchantment> {
+        public EnchantmentTagProvider(FabricPackOutput output, CompletableFuture<HolderLookup.Provider> registryLookupFuture) {
+            super(output, Registries.ENCHANTMENT, registryLookupFuture);
+        }
+
+        @Override
+        protected void addTags(HolderLookup.Provider registries) {
+            builder(SummitersTags.EnchantmentTags.FOR_CLIMBING_PICKAXE)
+                    .add(SummitersEnchantments.ALPINIST)
+                    .add(SummitersEnchantments.SOARING);
+            builder(SummitersTags.EnchantmentTags.EXCLUDE_ALPINIST)
+                    .add(SummitersEnchantments.SOARING);
+            builder(SummitersTags.EnchantmentTags.EXCLUDE_SOARING)
+                    .add(SummitersEnchantments.ALPINIST);
         }
     }
 }
