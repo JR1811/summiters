@@ -1,0 +1,14 @@
+{
+  "metal_release": {
+    "sounds": [
+      "summiters:metal_release"
+    ],
+    "subtitle": "sound.summiters.metal_release"
+  },
+  "metal_strike": {
+    "sounds": [
+      "summiters:metal_strike"
+    ],
+    "subtitle": "sound.summiters.metal_strike"
+  }
+}

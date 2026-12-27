@@ -16,7 +16,10 @@
 	"environment": "*",
 	"entrypoints": {
 		"main": [
-			"net.shirojr.summiters.Summiters"
+          "net.shirojr.summiters.SummitersCommon"
+		],
+		"client": [
+			"net.shirojr.summiters.SummitersClient"
 		],
 		"fabric-datagen": [
 			"net.shirojr.summiters.SummitersDataGenerator"
