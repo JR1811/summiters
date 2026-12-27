@@ -62,7 +62,6 @@ public interface SummitersTags {
         TagKey<Enchantment> EXCLUDE_ALPINIST = of("exclude_alpinist");
         TagKey<Enchantment> EXCLUDE_SOARING = of("exclude_soaring");
 
-        @SuppressWarnings("SameParameterValue")
         private static TagKey<Enchantment> of(String name) {
             TagKey<Enchantment> tagKey = TagKey.create(Registries.ENCHANTMENT, SummitersCommon.getId(name));
             ALL_ENCHANTMENT_TAGS.add(tagKey);
