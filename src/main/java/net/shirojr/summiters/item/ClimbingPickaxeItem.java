@@ -139,7 +139,7 @@ public class ClimbingPickaxeItem extends Item {
         BlockSoundSet blockSoundSet = blockSoundSetHolder.map(Holder::value).orElse(BlockSoundSet.EMPTY);
         Optional<Holder<SoundEvent>> soundHolder = blockSoundSet.breakSound();
         soundHolder.ifPresent(soundEventHolder ->
-                level.playSound(null, pos, soundEventHolder, SoundSource.BLOCKS, 1f, 1f)
+                level.playSound(null, pos, soundEventHolder, SoundSource.BLOCKS, volume, pitch)
         );
     }
     // endregion
