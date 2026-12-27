@@ -56,7 +56,7 @@ public class ClimbingPickaxeItem extends Item {
     }
 
     public static void setHookPos(ItemStack stack, @Nullable Vec3 hookPos) {
-        if (getHookPos(stack).orElse(null) == hookPos) return;
+        if (Objects.equals(hookPos, getHookPos(stack).orElse(null))) return;
         if (hookPos == null) {
             stack.remove(SummitersDataComponents.POS);
             return;
@@ -208,10 +208,12 @@ public class ClimbingPickaxeItem extends Item {
                     applyMovement(user, entity -> entity.setDeltaMovement(user.getDeltaMovement().scale(scaledDamping)), false);
                 }
             }
-            if (getHookPos(stack).isPresent()) {
-                serverLevel.playSound(null, hitResult.getBlockPos(), SummitersSounds.METAL_RELEASE, SoundSource.BLOCKS, 1f, 1f);
-                playBlockBreakSound(serverLevel, hitResult.getBlockPos(), 1f, 1f);
-            }
+            Optional<Vec3> hookPos = getHookPos(stack);
+            hookPos.ifPresent(pos -> {
+                Vec3 shift = pos.subtract(user.getEyePosition()).normalize().scale(0.001);
+                serverLevel.playSound(null, BlockPos.containing(pos.add(shift)), SummitersSounds.METAL_RELEASE, SoundSource.BLOCKS, 1f, 1f);
+                playBlockBreakSound(serverLevel, BlockPos.containing(hookPos.get()), 1f, 1f);
+            });
         }
         setHookPos(stack, null);
         setHookDistance(stack, -1);
@@ -265,7 +267,6 @@ public class ClimbingPickaxeItem extends Item {
         createParticles(level, hitResult);
 
         if (player instanceof ServerPlayer serverPlayer) {
-            serverPlayer.startUsingItem(hand);
             Optional<Holder<BlockSoundSet>> blockSoundSetHolder = state.getSoundsAsHolder(level);
             BlockSoundSet blockSoundSet = blockSoundSetHolder.map(Holder::value).orElse(BlockSoundSet.EMPTY);
             Optional<Holder<SoundEvent>> soundHolder = blockSoundSet.breakSound();
@@ -281,7 +282,8 @@ public class ClimbingPickaxeItem extends Item {
 
             applyMovement(player, entity -> entity.setDeltaMovement(0, 0, 0), false);
         }
-        return super.use(level, player, hand);
+        player.startUsingItem(hand);
+        return InteractionResult.CONSUME;
     }
 
     @Override
@@ -304,30 +306,32 @@ public class ClimbingPickaxeItem extends Item {
         Vec3 newPos = newEyePos.subtract(0, livingEntity.getEyeHeight(), 0);
         Vec3 velocity = newPos.subtract(oldPos);
 
-        boolean outOfRange = newEyePos.distanceToSqr(hookPos) > maxHookDistance * maxHookDistance;
-        if (outOfRange) {
+        double limit = maxHookDistance + 0.5f;
+        if (livingEntity.getEyePosition().distanceToSqr(hookPos) > limit * limit) {
             livingEntity.releaseUsingItem();
             return;
         }
-        if (isHookObstructed(level, livingEntity, hookPos, newEyePos) && getAlpinistLaunchVelocity(itemStack, livingEntity.getRandom()) <= 0) {
+        boolean hasAlpinist = getAlpinistLaunchVelocity(itemStack, livingEntity.getRandom()) > 0;
+
+        if (!hasAlpinist && isHookObstructed(level, livingEntity, hookPos, newEyePos)) {
             livingEntity.releaseUsingItem();
             return;
         }
 
         if (level instanceof ServerLevel) {
             setUsageTicks(itemStack, this.getUseDuration(itemStack, livingEntity) - ticksRemaining);
-            if (getAlpinistLaunchVelocity(itemStack, livingEntity.getRandom()) <= 0) {
-                applyMovement(livingEntity, entity -> entity.setDeltaMovement(velocity), true);
-            }
+            applyMovement(livingEntity, entity -> {
+                if (hasAlpinist) entity.setDeltaMovement(Vec3.ZERO);
+                else entity.setDeltaMovement(velocity);
+            }, true);
         }
     }
 
     @Override
     public void inventoryTick(ItemStack itemStack, ServerLevel level, Entity owner, @org.jspecify.annotations.Nullable EquipmentSlot slot) {
         super.inventoryTick(itemStack, level, owner, slot);
-        if (slot == null) {
-            clearClimbData(itemStack);
-        }
+        if (owner instanceof LivingEntity living && living.getUseItem() == itemStack) return;
+        clearClimbData(itemStack);
     }
 
     @Override
@@ -395,10 +399,10 @@ public class ClimbingPickaxeItem extends Item {
         return original <= 1f ? original : original * 0.5f;
     }
 
-    @Override
+/*    @Override
     public boolean useOnRelease(ItemStack itemStack) {
         return true;
-    }
+    }*/
 
     private static void createParticles(Level level, @Nullable BlockHitResult hitResult) {
         if (hitResult == null || !level.isClientSide() || hitResult.getType() != HitResult.Type.BLOCK) return;
@@ -408,7 +412,8 @@ public class ClimbingPickaxeItem extends Item {
         Direction direction = hitResult.getDirection();
         Vec3i directionVec = direction.getUnitVec3i();
         double sprayDirectionMultiplier = 0.5;
-        for (int i = 0; i < random.nextInt(40) + 20; i++) {
+        int rolls = random.nextInt(40) + 20;
+        for (int i = 0; i < rolls; i++) {
             level.addParticle(
                     new BlockParticleOption(ParticleTypes.BLOCK, state),
                     spawnPos.x, spawnPos.y, spawnPos.z,
