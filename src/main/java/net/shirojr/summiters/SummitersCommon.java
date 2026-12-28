@@ -14,6 +14,7 @@ public class SummitersCommon implements ModInitializer {
 	@Override
 	public void onInitialize() {
 		SummittersItems.initialize();
+		SummitersCreativeModeTabs.initialize();
 		SummitersDataComponents.initialize();
 		SummitersTags.initialize();
 		SummitersEvents.registerCommon();
